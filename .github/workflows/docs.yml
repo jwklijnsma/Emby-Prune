@@ -28,9 +28,10 @@ jobs:
           python-version: "3.15"
           cache: pip
           cache-dependency-path: requirements-docs.txt
-      - run: pip install -r requirements-docs.txt
+      # python -m: on the self-hosted runner bare `pip`/`zensical` are another Python's
+      - run: python -m pip install -r requirements-docs.txt
       # --strict: fail on warnings such as links to missing pages or anchors
-      - run: zensical build --clean --strict
+      - run: python -m zensical build --clean --strict
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
@@ -47,6 +48,21 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # The self-hosted runner has no gh or jq; fetch them when missing.
+      - name: Make sure gh and jq are available
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; echo "$bin" >> "$GITHUB_PATH"
+          case $(uname -m) in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+          if ! command -v gh >/dev/null; then
+            tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/cli/cli/releases/latest)
+            v=${tag##*/v}
+            curl -fsSL "https://github.com/cli/cli/releases/download/v$v/gh_${v}_linux_${arch}.tar.gz" \
+              | tar -xz -C "$RUNNER_TEMP" && cp "$RUNNER_TEMP/gh_${v}_linux_${arch}/bin/gh" "$bin/"
+          fi
+          if ! command -v jq >/dev/null; then
+            curl -fsSL -o "$bin/jq" "https://github.com/jqlang/jq/releases/latest/download/jq-linux-${arch}" && chmod +x "$bin/jq"
+          fi
       # Pages has to be switched on once by hand (Settings > Pages > Source:
       # GitHub Actions); the workflow token can't do it. Until then - and in
       # forks - skip the deploy with a warning instead of failing.
