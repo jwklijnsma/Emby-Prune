@@ -22,5 +22,6 @@ jobs:
         with:
           python-version: "3.15"
           cache: pip
-      - run: pip install -r requirements.txt pytest pytest-cov
+      # python -m pip: on the self-hosted runner a bare `pip` is another Python's
+      - run: python -m pip install -r requirements.txt pytest pytest-cov
       - run: python -m pytest -q --cov=app --cov-report=term-missing tests
