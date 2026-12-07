@@ -11,9 +11,9 @@ name: auto-release
 # out with the next one). Minor/major by hand: Actions -> release -> Run workflow.
 
 on:
-  # pull_request_target, so PRs from forks also get a token that can start the
-  # release. Safe here: it checks out main, never the PR's code.
-  pull_request_target:
+  # pull_request (not pull_request_target: GitHub now blocks that on public repos
+  # by default). PRs from forks get a read-only token and are released weekly.
+  pull_request:
     types: [closed]
     branches: [main]
   schedule:
@@ -26,7 +26,7 @@ permissions:
 jobs:
   release:
     if: >-
-      github.event_name != 'pull_request_target'
+      github.event_name != 'pull_request'
       || (github.event.pull_request.merged
           && !endsWith(github.event.pull_request.user.login, '[bot]')
           && !startsWith(github.event.pull_request.head.ref, 'renovate/')
@@ -44,6 +44,22 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+
+      # The self-hosted runner has no gh or jq; fetch them when missing.
+      - name: Make sure gh and jq are available
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; echo "$bin" >> "$GITHUB_PATH"
+          case $(uname -m) in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+          if ! command -v gh >/dev/null; then
+            tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/cli/cli/releases/latest)
+            v=${tag##*/v}
+            curl -fsSL "https://github.com/cli/cli/releases/download/v$v/gh_${v}_linux_${arch}.tar.gz" \
+              | tar -xz -C "$RUNNER_TEMP" && cp "$RUNNER_TEMP/gh_${v}_linux_${arch}/bin/gh" "$bin/"
+          fi
+          if ! command -v jq >/dev/null; then
+            curl -fsSL -o "$bin/jq" "https://github.com/jqlang/jq/releases/latest/download/jq-linux-${arch}" && chmod +x "$bin/jq"
+          fi
 
       - name: Pick the bump and start the release
         run: |
