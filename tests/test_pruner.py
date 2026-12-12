@@ -1,4 +1,5 @@
 """Runner.scan and the dry/live/delete-selected jobs, against a fake Emby."""
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -109,12 +110,18 @@ def wait_done(r, timeout=10):
     assert not r.running
 
 
-def test_dry_run_deletes_nothing(fake_emby):
+def test_dry_run_deletes_nothing(fake_emby, monkeypatch):
     store.save_settings(cfg())
     fake = fake_emby(FakeEmby(items=[movie("m1"), movie("m2")]))
     r = Runner()
+    # hold the job until the second start() was tried, else a fast run can
+    # finish (and release the lock) first and the second start succeeds
+    gate = threading.Event()
+    job = r._job
+    monkeypatch.setattr(r, "_job", lambda *a: (gate.wait(5), job(*a)))
     rid = r.start("dry")
     assert r.start("dry") is None            # one job at a time
+    gate.set()
     wait_done(r)
     run = store.get_run(rid)
     assert fake.deleted == []
