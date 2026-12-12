@@ -7,6 +7,7 @@ All optional. The Emby/rule variables only seed the first-run settings; after th
 | `TZ` | `UTC` | Time zone for the schedule |
 | `WEB_PORT` | `8585` | GUI port |
 | `WEB_USERNAME` / `WEB_PASSWORD` | – | Enable basic auth on the GUI |
+| `EMBY_PRUNE_OIDC_*` | – | Single sign-on, see [below](#single-sign-on-oidc) |
 | `EMBY_URL` / `EMBY_API_KEY` | – | Seed connection |
 | `MOVIE_PRUNE_DAYS` (or `PRUNE_DAYS`) | 120 | |
 | `MOVIE_NEVER_PLAYED_DAYS` | = movie days | |
@@ -17,3 +18,26 @@ All optional. The Emby/rule variables only seed the first-run settings; after th
 | `KEEP_TAG` | `keep` | |
 | `SCHEDULE_ENABLED` / `SCHEDULE_CRON` | `false` / `0 3 * * 1` | |
 | `WEBHOOK_URL` | – | |
+
+## Single sign-on (OIDC)
+
+With an OpenID Connect provider such as authentik, the browser logs in there instead of with
+basic auth. Create an OAuth2/OIDC application (confidential client, redirect URI
+`<public URL>/auth/callback`, scopes `openid profile email`) and set:
+
+| Variable | Value |
+|---|---|
+| `EMBY_PRUNE_OIDC_ISSUER` | issuer URL, e.g. `https://auth.example.com/application/o/emby-prune/` |
+| `EMBY_PRUNE_OIDC_CLIENT_ID` | client ID |
+| `EMBY_PRUNE_OIDC_CLIENT_SECRET` | client secret, or `EMBY_PRUNE_OIDC_CLIENT_SECRET_FILE` with a path |
+| `EMBY_PRUNE_PUBLIC_URL` | the URL users open, e.g. `https://emby-prune.example.com` |
+| `EMBY_PRUNE_OIDC_ALLOWED_GROUPS` | optional: comma-separated groups (`groups` claim) that may log in |
+| `EMBY_PRUNE_OIDC_SESSION_HOURS` | optional, default 12 |
+
+A browser without a session goes to `/auth/login` and comes back logged in (HttpOnly,
+SameSite=Lax session cookie); `/auth/logout` ends it. Basic auth (`WEB_USERNAME` / `WEB_PASSWORD`) keeps working for scripts;
+`/?local=1` asks for it in the browser. With SSO and no basic auth, nothing is open without a
+session.
+Sessions live in memory, so after a restart the next visit logs in again. The login is the
+authorization code flow with PKCE, `state` and `nonce`; issuer, audience, expiry and nonce of
+the ID token are checked.
