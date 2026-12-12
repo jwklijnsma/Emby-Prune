@@ -10,16 +10,20 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
-from flask import Flask, Response, jsonify, render_template, request
+import requests
+from flask import Flask, Response, jsonify, redirect, render_template, request
 
 from . import store
 from .emby import EmbyClient
+from .oidc import OIDC, OIDCError
 from .pruner import Runner
 
 MASK = "••••••••"
 TZ = ZoneInfo(os.environ.get("TZ", "UTC"))
 WEB_USER = os.environ.get("WEB_USERNAME", "")
 WEB_PASS = os.environ.get("WEB_PASSWORD", "")
+# Optional single sign-on (EMBY_PRUNE_OIDC_*, see app/oidc.py); basic auth stays for scripts.
+OIDC_CLIENT = OIDC.from_env("EMBY_PRUNE", "emby_prune_session")
 
 # ---------------------------------------------------------------- logging
 os.makedirs(os.path.join(store.CONFIG_DIR, "logs"), exist_ok=True)
@@ -75,16 +79,67 @@ except Exception as e:  # noqa: BLE001
 
 
 # ---------------------------------------------------------------- auth
+def sso_user():
+    if OIDC_CLIENT is None:
+        return None
+    return OIDC_CLIENT.user(request.cookies.get(OIDC_CLIENT.cookie))
+
+
 def auth(fn):
     @wraps(fn)
     def wrapper(*a, **kw):
+        if sso_user():
+            return fn(*a, **kw)
         if WEB_USER and WEB_PASS:
             a_ = request.authorization
-            if not (a_ and hmac.compare_digest(a_.username or "", WEB_USER)
-                    and hmac.compare_digest(a_.password or "", WEB_PASS)):
-                return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="Emby Prune"'})
-        return fn(*a, **kw)
+            if a_ and hmac.compare_digest(a_.username or "", WEB_USER) \
+                    and hmac.compare_digest(a_.password or "", WEB_PASS):
+                return fn(*a, **kw)
+        elif OIDC_CLIENT is None:
+            return fn(*a, **kw)                 # no login configured at all
+        # A browser opening the page goes to the SSO login; ?local=1 keeps basic auth
+        if OIDC_CLIENT is not None and request.method == "GET" and request.path == "/" \
+                and "local" not in request.args:
+            return redirect("/auth/login")
+        if WEB_USER and WEB_PASS:
+            return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="Emby Prune"'})
+        return Response("Login required", 401)
     return wrapper
+
+
+# ---------------------------------------------------------------- single sign-on
+@app.get("/auth/login")
+def sso_login():
+    if OIDC_CLIENT is None:
+        return Response("single sign-on is not configured", 404)
+    try:
+        return redirect(OIDC_CLIENT.login_url(request.args.get("next", "/")))
+    except (OIDCError, requests.RequestException, ValueError, KeyError):
+        return Response("login failed: the identity provider did not answer", 502)
+
+
+@app.get("/auth/callback")
+def sso_callback():
+    if OIDC_CLIENT is None:
+        return Response("single sign-on is not configured", 404)
+    try:
+        sid, nxt = OIDC_CLIENT.callback(request.args.to_dict())
+    except OIDCError as exc:
+        return Response(f"login failed: {exc}", 403)
+    except (requests.RequestException, ValueError, KeyError):
+        return Response("login failed: the identity provider did not answer", 502)
+    r = redirect(nxt)
+    r.headers["Set-Cookie"] = OIDC_CLIENT.cookie_header(sid)
+    return r
+
+
+@app.get("/auth/logout")
+def sso_logout():
+    if OIDC_CLIENT is None:
+        return Response("single sign-on is not configured", 404)
+    r = redirect(OIDC_CLIENT.logout(request.cookies.get(OIDC_CLIENT.cookie)))
+    r.headers["Set-Cookie"] = OIDC_CLIENT.cookie_header("", 0)
+    return r
 
 
 def public_settings(cfg):
