@@ -183,11 +183,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label class="sw"><input type="checkbox" id="movies_enabled"><b>Prune movies</b></label>
       <div class="rule"><span>Delete when nobody watched it in</span><span><input type="number" id="movie_days" min="0"> days</span></div>
       <div class="rule"><span>Never watched: delete when added more than</span><span><input type="number" id="movie_never_played_days" min="0"> days ago</span></div>
+      <div class="rule"><span>Only movies released before year</span><span><input type="number" id="movie_before_year" min="0" placeholder="off"></span></div>
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
       <label class="sw"><input type="checkbox" id="tv_enabled"><b>Prune TV episodes</b></label>
       <div class="rule"><span>Delete when nobody watched it in</span><span><input type="number" id="tv_days" min="0"> days</span></div>
       <div class="rule"><span>Never watched: delete when added more than</span><span><input type="number" id="tv_never_played_days" min="0"> days ago</span></div>
-      <div class="help">"Watched" means by <b>any</b> user. Set a value to 0 to switch that rule off.</div>
+      <div class="rule"><span>Only episodes released before year</span><span><input type="number" id="tv_before_year" min="0" placeholder="off"></span></div>
+      <div class="help">"Watched" means by <b>any</b> user. Set a value to 0 to switch that rule off. With a "released before year" set, only items from before that year can be deleted (items without a year are kept).</div>
     </div>
 
     <div class="card">
@@ -294,8 +296,8 @@ function renderSummary(){
   $("#setupBanner").style.display=(S.emby_url&&S.api_key)?"none":"block";
   $("#sMode").textContent=S.dry_run?"Dry run":"Live";
   $("#sModeS").textContent=S.dry_run?"Scheduled runs only report":"Scheduled runs delete";
-  const p=[];if(S.movies_enabled)p.push(`Movies ${S.movie_days||"∞"}d / ${S.movie_never_played_days||"∞"}d unwatched`);
-  if(S.tv_enabled)p.push(`TV ${S.tv_days||"∞"}d / ${S.tv_never_played_days||"∞"}d unwatched`);
+  const p=[];if(S.movies_enabled)p.push(`Movies ${S.movie_days||"∞"}d / ${S.movie_never_played_days||"∞"}d unwatched${S.movie_before_year?`, before ${S.movie_before_year}`:""}`);
+  if(S.tv_enabled)p.push(`TV ${S.tv_days||"∞"}d / ${S.tv_never_played_days||"∞"}d unwatched${S.tv_before_year?`, before ${S.tv_before_year}`:""}`);
   $("#ruleSummary").textContent=p.join(" · ")||"All rules disabled";
 }
 
@@ -357,7 +359,7 @@ async function loadHistory(){
 }
 
 /* ---------------- settings */
-const F=["emby_url","api_key","movie_days","movie_never_played_days","tv_days","tv_never_played_days","keep_tag","max_deletes","schedule_cron","webhook_url"];
+const F=["emby_url","api_key","movie_days","movie_never_played_days","tv_days","tv_never_played_days","movie_before_year","tv_before_year","keep_tag","max_deletes","schedule_cron","webhook_url"];
 const B=["movies_enabled","tv_enabled","dry_run","protect_favorites","schedule_enabled","notify_dry_runs"];
 async function loadSettings(){
   S=await api("/api/settings");renderSummary();

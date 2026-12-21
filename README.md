@@ -65,8 +65,10 @@ All optional. The Emby/rule variables only seed the first-run settings; after th
 | `EMBY_URL` / `EMBY_API_KEY` | – | Seed connection |
 | `MOVIE_PRUNE_DAYS` (or `PRUNE_DAYS`) | 120 | |
 | `MOVIE_NEVER_PLAYED_DAYS` | = movie days | |
+| `MOVIE_BEFORE_YEAR` | 0 (off) | only prune movies released before this year |
 | `TV_PRUNE_DAYS` | 90 | |
 | `TV_NEVER_PLAYED_DAYS` | 180 | |
+| `TV_BEFORE_YEAR` | 0 (off) | only prune episodes released before this year |
 | `DRY_RUN` | `true` | Applies to scheduled runs |
 | `MAX_DELETES` | 50 | 0 = unlimited |
 | `KEEP_TAG` | `keep` | |

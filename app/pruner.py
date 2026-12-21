@@ -6,6 +6,10 @@ Rules (a value of 0 days disables that rule):
   Episodes played      -> stale when the most recent play by ANY user is older than tv_days
            never played -> stale when added longer ago than tv_never_played_days
 
+Optional "before year" filter (0 = off): when movie_before_year / tv_before_year is set,
+only items whose production year is earlier than that year can be pruned. Items without a
+production year are kept while the filter is on.
+
 Never touched: excluded libraries, items/series tagged with keep_tag, items/series
 favourited by any user (if enabled), and items/series on the protected list.
 """
@@ -71,27 +75,36 @@ def label_for(item):
     return f"{name} ({year})" if year else name
 
 
-def evaluate(item_type, created, last_played, cfg, now):
+def evaluate(item_type, created, last_played, cfg, now, year=None):
     """Return a reason string when the item is stale, else None."""
     if item_type == "Movie":
         if not cfg["movies_enabled"]:
             return None
         played_days, never_days = cfg["movie_days"], cfg["movie_never_played_days"]
+        before_year = cfg.get("movie_before_year") or 0
     elif item_type == "Episode":
         if not cfg["tv_enabled"]:
             return None
         played_days, never_days = cfg["tv_days"], cfg["tv_never_played_days"]
+        before_year = cfg.get("tv_before_year") or 0
     else:
+        return None
+
+    if before_year > 0 and not (year and int(year) < before_year):
         return None
 
     if last_played:
         if played_days > 0 and last_played < now - timedelta(days=played_days):
             ago = (now - last_played).days
-            return f"Last watched {ago} days ago (limit {played_days}d)"
+            return f"Last watched {ago} days ago (limit {played_days}d)" + _year_note(year, before_year)
     elif never_days > 0 and created and created < now - timedelta(days=never_days):
         ago = (now - created).days
-        return f"Never watched, added {ago} days ago (limit {never_days}d)"
+        return f"Never watched, added {ago} days ago (limit {never_days}d)" + _year_note(year, before_year)
     return None
+
+
+def _year_note(year, before_year):
+    return f", released {year} (before {before_year})" if before_year > 0 else ""
 
 
 class Runner:
@@ -205,10 +218,12 @@ class Runner:
                     store.set_item_action(run_id, iid, "skipped (protected)")
                     self.log(f"[SKIP] {row['label']}: protected")
                     continue
-                last = None
+                last, year = None, None
                 try:
                     for u in users:
-                        ud = (client.item_for_user(u["Id"], iid).get("UserData") or {})
+                        full = client.item_for_user(u["Id"], iid)
+                        year = full.get("ProductionYear") or year
+                        ud = full.get("UserData") or {}
                         lp = parse_iso(ud.get("LastPlayedDate"))
                         if lp and (last is None or lp > last):
                             last = lp
@@ -219,7 +234,7 @@ class Runner:
                         continue
                     raise
                 if not evaluate(row["type"], parse_iso(row["created"]), last,
-                                {**cfg, "movies_enabled": True, "tv_enabled": True}, now):
+                                {**cfg, "movies_enabled": True, "tv_enabled": True}, now, year=year):
                     store.set_item_action(run_id, iid, "skipped (no longer stale)")
                     self.log(f"[SKIP] {row['label']}: watched since the scan / no longer stale")
                     continue
@@ -330,7 +345,8 @@ class Runner:
                 sid = it.get("SeriesId")
                 ud = agg.get(iid, {})
 
-                reason = evaluate(it.get("Type"), parse_iso(it.get("DateCreated")), ud.get("last"), cfg, now)
+                reason = evaluate(it.get("Type"), parse_iso(it.get("DateCreated")), ud.get("last"), cfg, now,
+                                year=it.get("ProductionYear"))
                 if not reason:
                     continue
                 if keep_tag and (keep_tag in item_tags(it) or sid in keep_series):
