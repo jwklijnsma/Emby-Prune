@@ -178,7 +178,8 @@ def post_settings():
             cfg[k] = str(body[k]).strip()
     if "api_key" in body and body["api_key"] != MASK:
         cfg["api_key"] = str(body["api_key"]).strip()
-    for k in ("movie_days", "movie_never_played_days", "tv_days", "tv_never_played_days", "max_deletes"):
+    for k in ("movie_days", "movie_never_played_days", "tv_days", "tv_never_played_days", "max_deletes",
+              "movie_before_year", "tv_before_year"):
         if k in body:
             try:
                 v = int(body[k])

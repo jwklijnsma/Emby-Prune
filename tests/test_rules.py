@@ -93,3 +93,19 @@ def test_disabled_types_and_unknown_types_are_never_stale():
     assert evaluate("Episode", ago(999), None, {**CFG, "tv_enabled": False}, NOW) is None
     assert evaluate("Series", ago(999), None, CFG, NOW) is None
     assert evaluate("Audio", ago(999), None, CFG, NOW) is None
+
+
+def test_before_year_filter_limits_movies_and_episodes():
+    cfg = {**CFG, "movie_before_year": 2000, "tv_before_year": 2010}
+    old = ago(500)
+    assert evaluate("Movie", old, None, cfg, NOW, year=1995)
+    assert evaluate("Movie", old, None, cfg, NOW, year=2000) is None      # not before
+    assert evaluate("Movie", old, None, cfg, NOW, year=None) is None      # unknown year kept
+    assert evaluate("Episode", old, None, cfg, NOW, year=2005)
+    assert evaluate("Episode", old, None, cfg, NOW, year=2015) is None
+    assert "released 1995 (before 2000)" in evaluate("Movie", old, ago(300), cfg, NOW, year=1995)
+
+
+def test_before_year_off_ignores_year():
+    assert evaluate("Movie", ago(500), None, CFG, NOW, year=2025)
+    assert evaluate("Movie", ago(500), None, {**CFG, "movie_before_year": 0}, NOW, year=None)

@@ -239,3 +239,13 @@ def test_cancelled_live_run(fake_emby):
     wait_done(r)
     assert store.get_run(rid)["status"] == "cancelled"
     assert len(fake.deleted) == 1
+
+
+def test_before_year_only_prunes_older_titles():
+    fake = FakeEmby(items=[movie("old", added=250, ProductionYear=1990),
+                           movie("recent", added=250, ProductionYear=2020),
+                           movie("noyear", added=250),
+                           episode("e-old", added=250, ProductionYear=2001),
+                           episode("e-new", added=250, ProductionYear=2022)])
+    out = Runner().scan(fake, cfg(movie_before_year=2000, tv_before_year=2010))
+    assert ids(out) == ["e-old", "old"]

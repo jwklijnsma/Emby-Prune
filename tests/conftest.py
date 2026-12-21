@@ -25,7 +25,7 @@ def config_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB_FILE", str(tmp_path / "emby-prune.db"))
     for var in ("EMBY_URL", "EMBY_API_KEY", "PRUNE_DAYS", "MOVIE_PRUNE_DAYS", "MOVIE_NEVER_PLAYED_DAYS",
                 "TV_PRUNE_DAYS", "TV_NEVER_PLAYED_DAYS", "DRY_RUN", "MAX_DELETES", "KEEP_TAG",
-                "MOVIES_ENABLED", "TV_ENABLED", "PROTECT_FAVORITES"):
+                "MOVIE_BEFORE_YEAR", "TV_BEFORE_YEAR", "MOVIES_ENABLED", "TV_ENABLED", "PROTECT_FAVORITES"):
         monkeypatch.delenv(var, raising=False)
     store.init_db()
     return tmp_path
