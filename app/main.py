@@ -15,6 +15,7 @@ from flask import Flask, Response, jsonify, redirect, render_template, request
 
 from . import store
 from .emby import EmbyClient
+from . import netacl
 from .oidc import OIDC, OIDCError
 from .pruner import Runner
 
@@ -94,7 +95,10 @@ def auth(fn):
             a_ = request.authorization
             if a_ and hmac.compare_digest(a_.username or "", WEB_USER) \
                     and hmac.compare_digest(a_.password or "", WEB_PASS):
-                return fn(*a, **kw)
+                # EMBY_PRUNE_API_ALLOWED_IPS limits where the basic-auth login works (empty = anywhere)
+                if netacl.ip_allowed(netacl.client_ip(request.remote_addr or "", request.headers)):
+                    return fn(*a, **kw)
+                return Response("This login may not be used from your IP address", 403)
         elif OIDC_CLIENT is None:
             return fn(*a, **kw)                 # no login configured at all
         # A browser opening the page goes to the SSO login; ?local=1 keeps basic auth

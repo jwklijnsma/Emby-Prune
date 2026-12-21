@@ -43,3 +43,8 @@ session.
 Sessions live in memory, so after a restart the next visit logs in again. The login is the
 authorization code flow with PKCE, `state` and `nonce`; issuer, audience, expiry and nonce of
 the ID token are checked.
+### Limit where the token works
+| Variable | Default | Meaning |
+|---|---|---|
+| `EMBY_PRUNE_API_ALLOWED_IPS` | *(empty: any address)* | Comma-separated IPs/CIDRs, e.g. `192.168.1.10, 10.0.0.0/8`. When set, a request that authenticates with the token from any other address is refused. An entry that is not an address or network is ignored and logged; a list with only such entries lets nobody in. A single sign-on session is not checked. |
+| `EMBY_PRUNE_TRUST_PROXY` | `0` | `1` behind a reverse proxy: the client address is then the **last** `X-Forwarded-For` entry (the one your proxy added). Only set it when every request passes through such a proxy. |
