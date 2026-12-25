@@ -25,6 +25,25 @@ what *any* user actually watches, with a web GUI to review everything first.
 
 </div>
 
+## How a run works
+
+```mermaid
+flowchart TD
+  trig([Built-in scheduler,<br>or a button on the Dashboard]) --> scan[Scan Emby<br>one paged request per user]
+  scan --> rules{Stale by the rules?<br>last play by any user,<br>or added date if never played}
+  rules -- no --> keep([Kept])
+  rules -- yes --> prot{Protected?<br>unticked library, keep tag,<br>favourite, protected list}
+  prot -- yes --> keep
+  prot -- no --> review[Stale item, listed on the Review page<br>with reason, last watched and size]
+  review --> mode{Dry run?}
+  mode -- "yes (default)" --> log[Logged only]
+  mode -- no --> cap[Safety cap<br>max deletions per run]
+  cap --> del["Emby API<br>DELETE /Items/{id}"]
+  del --> hist[(Run history in SQLite)]
+  log --> hist
+  hist -.-> notify[Webhook notification<br>Discord, Slack, ntfy, JSON]
+```
+
 ## Features
 
 | Feature | What you get |
